@@ -1,0 +1,118 @@
+{
+  "entities": {
+    "Event": {
+      "title": "Event",
+      "description": "An upcoming or past event",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "The name of the event" },
+        "description": { "type": "string", "description": "Detailed description in markdown" },
+        "date": { "type": "string", "format": "date-time", "description": "When the event takes place" },
+        "location": { "type": "string", "description": "Where the event is held" },
+        "image": { "type": "string", "description": "URL to the event cover image" },
+        "type": { "type": "string", "description": "Category of the event (e.g., Cafe, Hackathon)" },
+        "isPast": { "type": "boolean", "description": "Whether the event has already occurred" },
+        "authorUid": { "type": "string", "description": "UID of the user who created the event" },
+        "paymentLink": { "type": "string", "description": "Optional payment link" },
+        "registrationsCount": { "type": "integer", "description": "Number of registrations" },
+        "tickets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "description": { "type": "string" },
+              "price": { "type": "string" },
+              "requiresApproval": { "type": "boolean" }
+            }
+          }
+        }
+      },
+      "required": ["title", "date", "location", "type"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "User email subscription for new events",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "description": "Subscriber's email address" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When they subscribed" }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "User request for an event reminder",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "description": "Email to notify" },
+        "eventId": { "type": "string", "description": "ID of the event" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the reminder was set" }
+      },
+      "required": ["email", "eventId", "createdAt"]
+    },
+    "Registration": {
+      "title": "Registration",
+      "description": "User request to join an event",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "description": "User's email" },
+        "eventId": { "type": "string", "description": "ID of the event" },
+        "eventTitle": { "type": "string", "description": "Title of the event" },
+        "ticketType": { "type": "string", "description": "Type of ticket requested" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"], "description": "Status of the request" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the request was made" }
+      },
+      "required": ["email", "eventId", "ticketType", "status", "createdAt"]
+    },
+    "Stats": {
+      "title": "Stats",
+      "description": "Application statistics and settings",
+      "type": "object",
+      "properties": {
+        "count": { "type": "integer", "description": "A numeric count" },
+        "bannerImage": { "type": "string", "description": "Banner image URL" },
+        "profileImage": { "type": "string", "description": "Profile image URL" },
+        "isLive": { "type": "boolean", "description": "Whether the site is live" },
+        "liveLink": { "type": "string", "description": "Link to live stream" },
+        "footerEmail": { "type": "string", "description": "Email for footer" },
+        "timezone": { "type": "string", "description": "Timezone setting" }
+      }
+    },
+    "User": {
+      "title": "User",
+      "description": "User profile and roles",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["admin", "user"], "description": "User's role" },
+        "email": { "type": "string", "format": "email", "description": "User's email" }
+      }
+    }
+  },
+  "firestore": {
+    "/events/{eventId}": {
+      "schema": "Event",
+      "description": "Collection of events"
+    },
+    "/subscriptions/{subId}": {
+      "schema": "Subscription",
+      "description": "Collection of email subscriptions"
+    },
+    "/reminders/{remId}": {
+      "schema": "Reminder",
+      "description": "Collection of event reminders"
+    },
+    "/registrations/{regId}": {
+      "schema": "Registration",
+      "description": "Collection of event join requests"
+    },
+    "/stats/{statId}": {
+      "schema": "Stats",
+      "description": "Application stats and settings"
+    },
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User roles and profiles"
+    }
+  }
+}

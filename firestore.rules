@@ -1,0 +1,171 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: events
+    // Fields:
+    //   - title: string (required, 1-100 chars)
+    //   - description: string (required, 1-5000 chars)
+    //   - date: string (required, ISO 8601)
+    //   - location: string (required, 1-200 chars)
+    //   - type: string (required, 1-50 chars)
+    //   - image: string (optional, URL)
+    //   - isPast: bool (optional)
+    //   - paymentLink: string (optional, URL)
+    //   - registrationsCount: int (optional)
+    //   - tickets: list (optional, max 10 items)
+    //
+    // Collection: subscriptions
+    // Fields:
+    //   - email: string (required, email format)
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: registrations
+    // Fields:
+    //   - email: string (required, email format)
+    //   - eventId: string (required)
+    //   - eventTitle: string (required)
+    //   - ticketType: string (required)
+    //   - status: string (required, enum: pending, approved, rejected)
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: stats
+    // Fields:
+    //   - count: int (optional)
+    //   - bannerImage: string (optional, URL)
+    //   - profileImage: string (optional, URL)
+    //   - isLive: bool (optional)
+    //   - liveLink: string (optional, URL)
+    //   - footerEmail: string (optional, email)
+    //   - timezone: string (optional)
+    //
+    // Collection: users
+    // Fields:
+    //   - role: string (required, enum: admin, user)
+    //   - email: string (required, email format)
+    //
+    // ===============================================================
+
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() && 
+        ((exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
+         (request.auth.token.email == "YOUR_ADMIN_EMAIL@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string && (url.matches("^https://.*") || url.matches("^http://.*") || url == "");
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Domain Validators
+    function isValidEvent(data) {
+      return data.title is string && data.title.size() > 0 && data.title.size() <= 100 &&
+             data.description is string && data.description.size() <= 5000 &&
+             data.date is string &&
+             data.location is string && data.location.size() <= 200 &&
+             data.type is string && data.type.size() <= 50 &&
+             (!('image' in data) || isValidUrl(data.image)) &&
+             (!('paymentLink' in data) || isValidUrl(data.paymentLink)) &&
+             (!('registrationsCount' in data) || data.registrationsCount is int) &&
+             (!('tickets' in data) || data.tickets is list);
+    }
+
+    function isValidSubscription(data) {
+      return isValidEmail(data.email) && data.createdAt is timestamp;
+    }
+
+    function isValidRegistration(data) {
+      return isValidEmail(data.email) &&
+             data.eventId is string &&
+             data.eventTitle is string &&
+             data.ticketType is string &&
+             data.status in ['pending', 'approved', 'rejected'] &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidStat(data) {
+      return (!('count' in data) || data.count is int) &&
+             (!('bannerImage' in data) || isValidUrl(data.bannerImage)) &&
+             (!('profileImage' in data) || isValidUrl(data.profileImage)) &&
+             (!('isLive' in data) || data.isLive is bool) &&
+             (!('liveLink' in data) || isValidUrl(data.liveLink)) &&
+             (!('footerEmail' in data) || isValidEmail(data.footerEmail)) &&
+             (!('timezone' in data) || data.timezone is string);
+    }
+
+    // Events
+    match /events/{eventId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidEvent(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Subscriptions
+    match /subscriptions/{subId} {
+      allow read: if isAdmin() || (isAuthenticated() && request.auth.token.email == subId);
+      allow create: if isAuthenticated() && 
+                      request.auth.token.email == subId && 
+                      isValidSubscription(request.resource.data);
+      allow update: if isAdmin() && isValidSubscription(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Registrations
+    match /registrations/{regId} {
+      allow read: if isAdmin() || (isAuthenticated() && request.auth.token.email == resource.data.email);
+      allow create: if isAuthenticated() && 
+                      request.resource.data.email == request.auth.token.email &&
+                      isValidRegistration(request.resource.data);
+      allow update: if isAdmin() && isValidRegistration(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Stats
+    match /stats/{statId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidStat(request.resource.data);
+      allow update: if statId == "community" && 
+                      isAuthenticated() && 
+                      request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count']) &&
+                      request.resource.data.count == resource.data.count + 1;
+      allow delete: if isAdmin();
+    }
+
+    // Reminders (handled as registrations or separate if needed, but let's keep it consistent)
+    match /reminders/{remId} {
+      allow read: if isAdmin();
+      allow create: if isValidEmail(request.resource.data.email) && 
+                      request.resource.data.createdAt is timestamp;
+    }
+
+    // Users
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create, update: if isAdmin() && 
+                              request.resource.data.role in ['admin', 'user'] &&
+                              isValidEmail(request.resource.data.email);
+      allow delete: if isAdmin();
+    }
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "name": "Community Events Platform",
+  "description": "A full-stack application for managing community events, workshops, and meetups with real-time updates and admin dashboard.",
+  "requestFramePermissions": []
+}
